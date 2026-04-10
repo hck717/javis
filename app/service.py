@@ -35,15 +35,32 @@ class AssistantService:
 
     def chat(self, session_id: str, message: str, language: str = "auto") -> tuple[str, list[str]]:
         self._uses_local_backend()
-        memory = self.store.search(session_id, message)  # returns list[dict]
-        recent = self.store.get_recent(session_id)      # returns list[dict]
-        prompt = build_prompt(message, memory, recent, language=language)
+        memory = self.store.search(session_id, message)
+        recent = self.store.get_recent(session_id)
+        global_reminders = self.store.get_reminders(status="pending")
+        prompt = build_prompt(message, memory, recent, language=language, global_reminders=global_reminders)
         model = self._select_model()
         reply = generate_reply(settings.ollama_base_url, model, prompt)
+        
+        # Extract reminders from reply
+        self._extract_reminders(reply)
+        
         reply = rewrite_reply(settings.ollama_base_url, model, reply, language)
         self.store.add_conversation(session_id, "user", message)
         self.store.add_conversation(session_id, "assistant", reply)
         return reply, [m["content"] for m in memory]
+
+    def _extract_reminders(self, reply: str) -> None:
+        import re
+        # Match [REMINDER: title | detail | date]
+        pattern = r"\[REMINDER:\s*([^|]+)\s*\|\s*([^|]*)\s*(?:\|([^]]*))?\]"
+        matches = re.findall(pattern, reply)
+        for match in matches:
+            title = match[0].strip()
+            detail = match[1].strip() if len(match) > 1 else ""
+            remind_at = match[2].strip() if len(match) > 2 and match[2].strip() else None
+            if title:
+                self.store.add_reminder(title, detail, remind_at)
 
     def tool(self, name: str, arguments: dict) -> tuple[bool, str]:
         result = execute_tool(name, arguments)

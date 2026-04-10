@@ -8,8 +8,20 @@ create table if not exists conversations (
   created_at timestamptz default now()
 );
 
+-- Global memories/reminders (not per-session)
+create table if not exists reminders (
+  id uuid primary key,
+  title text not null,
+  detail text,
+  remind_at timestamptz,
+  status text default 'pending',
+  metadata jsonb default '{}'::jsonb,
+  created_at timestamptz default now()
+);
+
 -- Index for faster memory searches
 create index if not exists idx_conv_session_ts on conversations(session_id, created_at desc);
+create index if not exists idx_reminder_status on reminders(status, remind_at);
 
 create table if not exists semantic_memory (
   id uuid primary key,

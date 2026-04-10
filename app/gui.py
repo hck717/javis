@@ -308,6 +308,24 @@ def delete_memory(memory_id: str) -> JSONResponse:
         return JSONResponse({"error": str(e)}, status_code=400)
 
 
+@app.get("/reminders")
+def get_reminders(status: str = "pending") -> JSONResponse:
+    reminders = store.get_reminders(status=status)
+    return JSONResponse({"reminders": reminders})
+
+
+@app.post("/reminders")
+def add_reminder(title: str = Form(...), detail: str = Form(""), remind_at: str | None = Form(None)) -> JSONResponse:
+    reminder_id = store.add_reminder(title, detail, remind_at)
+    return JSONResponse({"ok": True, "id": reminder_id})
+
+
+@app.post("/reminders/{reminder_id}/complete")
+def complete_reminder(reminder_id: str) -> JSONResponse:
+    store.complete_reminder(reminder_id)
+    return JSONResponse({"ok": True})
+
+
 @app.post("/warmup")
 def warmup() -> JSONResponse:
     threading.Thread(target=lambda: transcribe_audio_bytes(b"dummy", suffix=".wav"), daemon=True).start()

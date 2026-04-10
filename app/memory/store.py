@@ -86,3 +86,37 @@ class MemoryStore:
         with engine.begin() as conn:
             rows = conn.execute(query, {"session_id": session_id, "limit": limit}).all()
         return [{"id": str(row[0]), "role": row[1], "content": row[2], "created_at": str(row[3])} for row in rows]
+
+    def add_reminder(self, title: str, detail: str = "", remind_at: str | None = None) -> str:
+        reminder_id = str(uuid4())
+        query = text(
+            """
+            insert into reminders (id, title, detail, remind_at)
+            values (:id, :title, :detail, :remind_at)
+            """
+        )
+        engine = cast(Any, self.engine)
+        with engine.begin() as conn:
+            conn.execute(query, {"id": reminder_id, "title": title, "detail": detail, "remind_at": remind_at})
+        return reminder_id
+
+    def get_reminders(self, status: str = "pending", limit: int = 20) -> list[dict]:
+        query = text(
+            """
+            select id, title, detail, remind_at, status, created_at
+            from reminders
+            where status = :status
+            order by remind_at nulls first, created_at desc
+            limit :limit
+            """
+        )
+        engine = cast(Any, self.engine)
+        with engine.begin() as conn:
+            rows = conn.execute(query, {"status": status, "limit": limit}).all()
+        return [{"id": str(row[0]), "title": row[1], "detail": row[2], "remind_at": str(row[3]) if row[3] else None, "status": row[4], "created_at": str(row[5])} for row in rows]
+
+    def complete_reminder(self, reminder_id: str) -> None:
+        query = text("update reminders set status = 'completed' where id = :id")
+        engine = cast(Any, self.engine)
+        with engine.begin() as conn:
+            conn.execute(query, {"id": reminder_id})

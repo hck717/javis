@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import webbrowser
+import requests
+from urllib.parse import quote
 from dataclasses import dataclass
 
 
@@ -20,7 +23,7 @@ def execute_tool(name: str, arguments: dict) -> ToolResult:
         if app_name not in ALLOWED_APPS:
             return ToolResult(False, f"App not allowed: {app_name}. Allowed: {', '.join(ALLOWED_APPS)}")
         try:
-            result = subprocess.run(["open", "-a", app_name], check=True, capture_output=True, text=True)
+            subprocess.run(["open", "-a", app_name], check=True, capture_output=True, text=True)
             return ToolResult(True, f"Opened {app_name}")
         except subprocess.CalledProcessError as e:
             return ToolResult(False, f"Failed to open {app_name}: {e.stderr}")
@@ -53,4 +56,22 @@ def execute_tool(name: str, arguments: dict) -> ToolResult:
         except subprocess.CalledProcessError as e:
             return ToolResult(False, f"Failed to read clipboard: {e.stderr}")
 
+    if name == "web_search":
+        return web_search_tool(arguments.get("query", ""))
+
     return ToolResult(False, f"Unknown tool: {name}")
+
+
+def web_search_tool(query: str) -> ToolResult:
+    if not query:
+        return ToolResult(False, "No search query provided")
+    try:
+        url = f"https://duckduckgo.com/html/?q={quote(query)}"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        resp = requests.get(url, headers=headers, timeout=10)
+        titles = re.findall(r'class="result__snippet[^>]*>([^<]+)', resp.text)[:3]
+        if titles:
+            return ToolResult(True, "\n".join(f"- {t[:200]}" for t in titles))
+        return ToolResult(True, "No results found")
+    except Exception as e:
+        return ToolResult(False, f"Search failed: {e}")
