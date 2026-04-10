@@ -123,11 +123,16 @@ HTML = """<!doctype html>
       form.append('message', text);
       form.append('language', language.value);
       const res = await fetch('/chat', { method: 'POST', body: form });
+      if (!res.ok) {
+        micStatus.textContent = 'Error: LLM unavailable';
+        try { const err = await res.json(); addBubble('error', err.detail || 'LLM error'); } catch { addBubble('error', 'LLM error'); }
+        return;
+      }
       const data = await res.json();
       addBubble('assistant', data.reply);
       micStatus.textContent = 'Ready';
       if (speak.checked) {
-        await fetch('/speak', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: data.reply }) });
+        await fetch('/speak', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: data.reply, language: language.value }) });
       }
     }
 

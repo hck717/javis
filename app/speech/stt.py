@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+import logging
 import os
 import tempfile
 
@@ -33,5 +34,5 @@ def transcribe_audio_bytes(audio: bytes, suffix: str = ".wav", language: str | N
     finally:
         try:
             Path(temp_path).unlink(missing_ok=True)
-        except Exception:
-            pass
+        except Exception as e:
+            logging.warning("Failed to clean temp audio file: %s", e)

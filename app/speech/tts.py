@@ -8,7 +8,17 @@ import tempfile
 
 def _mac_voice_for_language(language: str) -> str | None:
     if language == "yue":
-        return os.environ.get("JAVIS_MAC_VOICE", "Sinji")
+        voice = os.environ.get("JAVIS_MAC_VOICE", "Sinji")
+        try:
+            available = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, check=True).stdout
+        except Exception:
+            available = ""
+        if voice in available:
+            return voice
+        for fallback in ["Mei-Jia", "Tingting", "Sinji"]:
+            if fallback in available:
+                return fallback
+        return voice if voice in available else None
     if language == "en":
         return os.environ.get("JAVIS_MAC_VOICE_EN", "Eddy (English (US))")
     return None

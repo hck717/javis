@@ -40,14 +40,9 @@ class AssistantService:
         model = self._select_model()
         reply = generate_reply(settings.ollama_base_url, model, prompt)
         reply = rewrite_reply(settings.ollama_base_url, model, reply, language)
-        if language == "yue":
-            reply = self._force_cantonese(reply)
         self.store.add_conversation(session_id, "user", message)
         self.store.add_conversation(session_id, "assistant", reply)
         return reply, memory
-
-    def _force_cantonese(self, reply: str) -> str:
-        return reply.replace("Hello", "你好").replace("How can I assist you today?", "我可以點樣幫你？").replace("How can I help you?", "我可以點樣幫你？").replace("What can I help you with?", "我可以點樣幫你？")
 
     def tool(self, name: str, arguments: dict) -> tuple[bool, str]:
         result = execute_tool(name, arguments)
