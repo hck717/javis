@@ -8,6 +8,9 @@ create table if not exists conversations (
   created_at timestamptz default now()
 );
 
+-- Index for faster memory searches
+create index if not exists idx_conv_session_ts on conversations(session_id, created_at desc);
+
 create table if not exists semantic_memory (
   id uuid primary key,
   category text not null,

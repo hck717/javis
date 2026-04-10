@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import subprocess
+import webbrowser
 from dataclasses import dataclass
 
 
-ALLOWED_APPS = {"Safari", "Notes", "Calendar", "Terminal", "Finder"}
+ALLOWED_APPS = {"Safari", "Notes", "Calendar", "Terminal", "Finder", "Messages", "Mail", "Preview", "TextEdit", "VS Code"}
 
 
 @dataclass
@@ -16,18 +18,39 @@ def execute_tool(name: str, arguments: dict) -> ToolResult:
     if name == "open_app":
         app_name = arguments.get("app_name", "")
         if app_name not in ALLOWED_APPS:
-            return ToolResult(False, f"Blocked app: {app_name}")
-        return ToolResult(True, f"Would open app: {app_name}")
+            return ToolResult(False, f"App not allowed: {app_name}. Allowed: {', '.join(ALLOWED_APPS)}")
+        try:
+            result = subprocess.run(["open", "-a", app_name], check=True, capture_output=True, text=True)
+            return ToolResult(True, f"Opened {app_name}")
+        except subprocess.CalledProcessError as e:
+            return ToolResult(False, f"Failed to open {app_name}: {e.stderr}")
 
     if name == "open_url":
         url = arguments.get("url", "")
-        return ToolResult(True, f"Would open URL: {url}")
+        if not url.startswith(("http://", "https://")):
+            return ToolResult(False, f"Invalid URL: {url}")
+        try:
+            webbrowser.open(url)
+            return ToolResult(True, f"Opened {url}")
+        except Exception as e:
+            return ToolResult(False, f"Failed to open URL: {e}")
 
     if name == "create_note":
-        title = arguments.get("title", "Untitled")
-        return ToolResult(True, f"Would create note: {title}")
+        title = arguments.get("title", "Javis Note")
+        body = arguments.get("body", "")
+        script = f'tell app "Notes" to activate\nmake new note with properties {{name:"{title}", body:"{body}"}}'
+        try:
+            subprocess.run(["osascript", "-e", script], check=True, capture_output=True, text=True)
+            return ToolResult(True, f"Created note: {title}")
+        except subprocess.CalledProcessError as e:
+            return ToolResult(False, f"Failed to create note: {e.stderr}")
 
     if name == "clipboard_summary":
-        return ToolResult(True, "Would summarize clipboard contents")
+        try:
+            result = subprocess.run(["pbpaste"], capture_output=True, text=True, check=True)
+            text = result.stdout.strip()[:500] if result.stdout else "(empty)"
+            return ToolResult(True, f"Clipboard: {text}")
+        except subprocess.CalledProcessError as e:
+            return ToolResult(False, f"Failed to read clipboard: {e.stderr}")
 
     return ToolResult(False, f"Unknown tool: {name}")

@@ -6,7 +6,7 @@ import webbrowser
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 import uvicorn
 
 from app.config import settings
@@ -77,15 +77,22 @@ HTML = """<!doctype html>
         <button onclick='sendText()'>Send</button>
         <button class='secondary' onclick='toggleMic()'>Record voice</button>
         <button class='ghost' onclick='clearChat()'>Clear</button>
+        <button class='ghost' onclick='newSession()'>New Session</button>
+        <button class='ghost' onclick='toggleMemoryPanel()'>Memory</button>
         <label class='pill'><input id='speak' type='checkbox' checked /> Speak reply</label>
         <span id='micStatus' class='muted'></span>
       </div>
       <input id='audio' type='file' accept='audio/*' style='display:none' />
       <div class='chat' id='chat'></div>
+      <div id='memoryPanel' style='display:none; margin-top:12px; padding:12px; background:#1f2937; border-radius:14px;'>
+        <div style='font-weight:700; margin-bottom:8px;'>Session Memory</div>
+        <div id='memoryList' style='font-size:12px; line-height:1.6;'></div>
+      </div>
     </div>
   </div>
   <script>
-    const sessionId = 'desktop';
+    const sessionId = localStorage.getItem('javis.session') || crypto.randomUUID();
+    localStorage.setItem('javis.session', sessionId);
     const chat = document.getElementById('chat');
     const message = document.getElementById('message');
     const speak = document.getElementById('speak');
@@ -106,6 +113,32 @@ HTML = """<!doctype html>
     }
 
     function clearChat() { chat.innerHTML = ''; }
+    function newSession() { localStorage.removeItem('javis.session'); location.reload(); }
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.style.colorScheme === 'dark';
+      root.style.colorScheme = isDark ? 'light' : 'dark';
+      document.body.style.background = isDark ? 'linear-gradient(180deg, #ffffff, #f1f5f9 45%, #f8fafc)' : 'linear-gradient(180deg, #09111f, #0f172a 45%, #111827)';
+    }
+    let showMemory = false;
+    async function toggleMemoryPanel() {
+      showMemory = !showMemory;
+      const panel = document.getElementById('memoryPanel');
+      if (!panel) return;
+      panel.style.display = showMemory ? 'block' : 'none';
+      if (showMemory) {
+        const res = await fetch('/memory/list?session_id=' + sessionId);
+        const data = await res.json();
+        const list = document.getElementById('memoryList');
+        if (list) {
+          list.innerHTML = data.memories.map(m => '<div class="mem-item"><span class="mem-role">'+m.role+'</span><span class="mem-content">'+m.content.substring(0,80)+'</span><button onclick="delMem(\''+m.id+'\')">x</button></div>').join('');
+        }
+      }
+    }
+    async function delMem(id) {
+      await fetch('/memory/' + id, { method: 'DELETE' });
+      toggleMemoryPanel();
+    }
 
     async function toggleRecordingFromShortcut() {
       micStatus.textContent = 'Shortcut activated';
@@ -256,6 +289,29 @@ async def voice_respond(session_id: str = Form("desktop"), language: str = Form(
     if os.environ.get("JAVIS_AUTO_SPEAK", "1") == "1":
         threading.Thread(target=speak_text, args=(reply, language), daemon=True).start()
     return JSONResponse({"session_id": session_id, "transcript": transcript, "reply": reply})
+
+
+@app.get("/memory/list")
+def list_memories(session_id: str) -> JSONResponse:
+    memories = store.list_memories(session_id)
+    return JSONResponse({"memories": memories})
+
+
+@app.delete("/memory/{memory_id}")
+def delete_memory(memory_id: str) -> JSONResponse:
+    try:
+        from sqlalchemy import text
+        with store.engine.begin() as conn:
+            conn.execute(text("delete from conversations where id = :id"), {"id": memory_id})
+        return JSONResponse({"ok": True})
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/warmup")
+def warmup() -> JSONResponse:
+    threading.Thread(target=lambda: transcribe_audio_bytes(b"dummy", suffix=".wav"), daemon=True).start()
+    return JSONResponse({"ok": True})
 
 
 @app.post("/speak")

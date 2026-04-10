@@ -26,10 +26,10 @@ def _mac_voice_for_language(language: str) -> str | None:
 
 def speak_text(text: str, language: str = "auto") -> str:
     piper = shutil.which("piper")
-    model = os.environ.get("PIPER_MODEL")
-    if piper and model:
+    piper_model = os.environ.get("PIPER_MODEL_YUE") if language == "yue" else os.environ.get("PIPER_MODEL")
+    if piper and piper_model:
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as audio_file:
-            subprocess.run([piper, "--model", model, "--output_file", audio_file.name], input=text.encode(), check=True)
+            subprocess.run([piper, "--model", piper_model, "--output_file", audio_file.name], input=text.encode(), check=True)
             player = shutil.which("afplay") or shutil.which("ffplay")
             if player:
                 subprocess.Popen([player, audio_file.name])

@@ -33,10 +33,10 @@ class MemoryStore:
         with engine.begin() as conn:
             conn.execute(query, {"id": str(uuid4()), "session_id": session_id, "role": role, "content": content})
 
-    def search(self, session_id: str, query_text: str, limit: int = 5) -> list[str]:
+    def search(self, session_id: str, query_text: str, limit: int = 5) -> list[dict]:
         query = text(
             """
-            select content
+            select role, content
             from conversations
             where session_id = :session_id
               and content ilike :needle
@@ -48,4 +48,41 @@ class MemoryStore:
         engine = cast(Any, self.engine)
         with engine.begin() as conn:
             rows = conn.execute(query, {"session_id": session_id, "needle": needle, "limit": limit}).all()
-        return [row[0] for row in rows]
+        return [{"role": row[0], "content": self._truncate(row[1])} for row in rows]
+
+    def get_recent(self, session_id: str, limit: int = 6) -> list[dict]:
+        query = text(
+            """
+            select role, content
+            from conversations
+            where session_id = :session_id
+            order by created_at desc
+            limit :limit
+            """
+        )
+        engine = cast(Any, self.engine)
+        with engine.begin() as conn:
+            rows = conn.execute(query, {"session_id": session_id, "limit": limit}).all()
+        result = [{"role": row[0], "content": row[1]} for row in rows]
+        result.reverse()
+        return result
+
+    def _truncate(self, text: str, max_len: int = 120) -> str:
+        if len(text) <= max_len:
+            return text
+        return text[:max_len].rsplit(" ", 1)[0] + "..."
+
+    def list_memories(self, session_id: str, limit: int = 20) -> list[dict]:
+        query = text(
+            """
+            select id, role, content, created_at
+            from conversations
+            where session_id = :session_id
+            order by created_at desc
+            limit :limit
+            """
+        )
+        engine = cast(Any, self.engine)
+        with engine.begin() as conn:
+            rows = conn.execute(query, {"session_id": session_id, "limit": limit}).all()
+        return [{"id": str(row[0]), "role": row[1], "content": row[2], "created_at": str(row[3])} for row in rows]

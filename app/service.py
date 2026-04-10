@@ -36,13 +36,15 @@ class AssistantService:
     def chat(self, session_id: str, message: str, language: str = "auto") -> tuple[str, list[str]]:
         self._uses_local_backend()
         memory = self.store.search(session_id, message)
-        prompt = build_prompt(message, memory, language=language)
+        recent = self.store.get_recent(session_id)
+        memory_strs = [f"[{m['role']}] {m['content']}" for m in memory]
+        prompt = build_prompt(message, memory_strs, recent, language=language)
         model = self._select_model()
         reply = generate_reply(settings.ollama_base_url, model, prompt)
         reply = rewrite_reply(settings.ollama_base_url, model, reply, language)
         self.store.add_conversation(session_id, "user", message)
         self.store.add_conversation(session_id, "assistant", reply)
-        return reply, memory
+        return reply, memory_strs
 
     def tool(self, name: str, arguments: dict) -> tuple[bool, str]:
         result = execute_tool(name, arguments)

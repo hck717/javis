@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI, HTTPException
 
@@ -9,17 +10,17 @@ from app.schemas import ChatRequest, ChatResponse, ToolRequest, ToolResponse, Vo
 from app.service import AssistantService
 
 
-app = FastAPI(title="Javis", version="0.1.0")
-store = MemoryStore(settings.database_url)
-service = AssistantService(store)
-
-
-@app.on_event("startup")
-def startup() -> None:
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     from pathlib import Path
-
     schema_sql = Path(__file__).with_name("memory").joinpath("schema.sql").read_text(encoding="utf-8")
     store.init_schema(schema_sql)
+    yield
+
+
+app = FastAPI(title="Javis", version="0.1.0", lifespan=lifespan)
+store = MemoryStore(settings.database_url)
+service = AssistantService(store)
 
 
 @app.get("/health")

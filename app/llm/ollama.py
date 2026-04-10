@@ -31,6 +31,31 @@ def generate_reply(base_url: str, model: str, prompt: str) -> str:
     return data.get("response", "")
 
 
+def stream_reply(base_url: str, model: str, prompt: str):
+    ensure_local_url(base_url)
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": True,
+    }
+    response = requests.post(f"{base_url.rstrip('/')}/api/generate", json=payload, timeout=120, stream=True)
+    if response.status_code == 404:
+        raise RuntimeError(f"Ollama endpoint not available at {base_url}")
+    response.raise_for_status()
+    for line in response.iter_lines():
+        if line:
+            data = line.decode("utf-8")
+            if data.strip() == "":
+                continue
+            import json
+            try:
+                chunk = json.loads(data)
+                if "response" in chunk and chunk["response"]:
+                    yield chunk["response"]
+            except Exception:
+                continue
+
+
 def rewrite_reply(base_url: str, model: str, reply: str, language: str) -> str:
     if language != "yue":
         return reply
