@@ -73,12 +73,12 @@ HTML = """<!doctype html>
         </select>
       </div>
       <input id='message' placeholder='Type a message' />
-      <div class='row'>
-        <button onclick='sendText()'>Send</button>
-        <button class='secondary' onclick='toggleMic()'>Record voice</button>
-        <button class='ghost' onclick='clearChat()'>Clear</button>
-        <button class='ghost' onclick='newSession()'>New Session</button>
-        <button class='ghost' onclick='toggleMemoryPanel()'>Memory</button>
+      <div class='row' id='buttonRow'>
+        <button id='btnSend'>Send</button>
+        <button id='btnRecord' class='secondary'>Record voice</button>
+        <button id='btnClear' class='ghost'>Clear</button>
+        <button id='btnNewSession' class='ghost'>New Session</button>
+        <button id='btnMemory' class='ghost'>Memory</button>
         <label class='pill'><input id='speak' type='checkbox' checked /> Speak reply</label>
         <span id='micStatus' class='muted'></span>
       </div>
@@ -91,6 +91,7 @@ HTML = """<!doctype html>
     </div>
   </div>
   <script>
+    console.log('Javis UI starting...');
     const sessionId = localStorage.getItem('javis.session') || crypto.randomUUID();
     localStorage.setItem('javis.session', sessionId);
     const chat = document.getElementById('chat');
@@ -100,8 +101,16 @@ HTML = """<!doctype html>
     const micStatus = document.getElementById('micStatus');
     let mediaRecorder = null;
     let chunks = [];
+    console.log('Elements loaded:', {chat, message, speak, language, micStatus});
 
-    language.value = localStorage.getItem('javis.language') || 'auto';
+    // Attach button handlers
+    document.getElementById('btnSend').addEventListener('click', sendText);
+    document.getElementById('btnRecord').addEventListener('click', () => toggleMic());
+    document.getElementById('btnClear').addEventListener('click', () => clearChat());
+    document.getElementById('btnNewSession').addEventListener('click', () => newSession());
+    document.getElementById('btnMemory').addEventListener('click', () => toggleMemoryPanel());
+
+    language.value = localStorage.getItem('javis.language') || 'en';
     language.addEventListener('change', () => localStorage.setItem('javis.language', language.value));
 
     function addBubble(role, text) {
